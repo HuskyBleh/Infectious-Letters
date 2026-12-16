@@ -7,6 +7,7 @@ import {
   GRID_ROWS,
   GameEngine,
   PLAYER_QTE_KEYS,
+  PLAYER_THEMES,
   QUAD_H,
   QUAD_W,
   START_TILES,
@@ -30,7 +31,9 @@ ctx.imageSmoothingEnabled = false;
 let screen = 'menu'; // 'menu' | 'howto' | 'playing'
 let menuPlayers = 4;
 let menuDiff = 'normal';
+let menuAiSpeed = 'normal';
 let menuShield = 4;
+let menuControlModes = ['keyboard', 'keyboard', 'keyboard', 'keyboard'];
 let engine = null;
 
 let pointer = { x: GAME_W / 2, y: GAME_H / 2, inside: false, down: false };
@@ -53,22 +56,33 @@ function pointInRect(x, y, r) {
 // Menu hitboxes
 const MENU_BTNS = {
   players: [
-    { val: 2, label: '2P', x: 184, y: 112, w: 80, h: 22 },
-    { val: 3, label: '3P', x: 280, y: 112, w: 80, h: 22 },
-    { val: 4, label: '4P', x: 376, y: 112, w: 80, h: 22 },
+    { val: 2, label: '2P', x: 184, y: 61, w: 80, h: 17 },
+    { val: 3, label: '3P', x: 280, y: 61, w: 80, h: 17 },
+    { val: 4, label: '4P', x: 376, y: 61, w: 80, h: 17 },
   ],
   diffs: [
-    { val: 'chill', label: 'CHILL', x: 184, y: 158, w: 80, h: 22 },
-    { val: 'normal', label: 'NORMAL', x: 280, y: 158, w: 80, h: 22 },
-    { val: 'chaotic', label: 'CHAOTIC', x: 376, y: 158, w: 80, h: 22 },
+    { val: 'chill', label: 'CHILL', x: 184, y: 93, w: 80, h: 17 },
+    { val: 'normal', label: 'NORMAL', x: 280, y: 93, w: 80, h: 17 },
+    { val: 'chaotic', label: 'CHAOTIC', x: 376, y: 93, w: 80, h: 17 },
+  ],
+  aiSpeeds: [
+    { val: 'easy', label: 'EASY 25%', x: 184, y: 125, w: 80, h: 17 },
+    { val: 'normal', label: 'NORMAL 50%', x: 280, y: 125, w: 80, h: 17 },
+    { val: 'hard', label: 'HARD 100%', x: 376, y: 125, w: 80, h: 17 },
   ],
   shields: [
-    { val: 3, label: '3 SEC', x: 184, y: 204, w: 80, h: 22 },
-    { val: 4, label: '4 SEC', x: 280, y: 204, w: 80, h: 22 },
-    { val: 5, label: '5 SEC', x: 376, y: 204, w: 80, h: 22 },
+    { val: 3, label: '3 SEC', x: 184, y: 157, w: 80, h: 17 },
+    { val: 4, label: '4 SEC', x: 280, y: 157, w: 80, h: 17 },
+    { val: 5, label: '5 SEC', x: 376, y: 157, w: 80, h: 17 },
   ],
-  start: { x: 210, y: 242, w: 220, h: 30 },
-  howto: { x: 240, y: 280, w: 160, h: 22 },
+  controls: [
+    { id: 0, x: 88, y: 189, w: 110, h: 33 },
+    { id: 1, x: 206, y: 189, w: 110, h: 33 },
+    { id: 2, x: 324, y: 189, w: 110, h: 33 },
+    { id: 3, x: 442, y: 189, w: 110, h: 33 },
+  ],
+  start: { x: 210, y: 232, w: 220, h: 26 },
+  howto: { x: 240, y: 266, w: 160, h: 19 },
   howtoBack: { x: 240, y: 314, w: 160, h: 24 },
 };
 
@@ -76,7 +90,9 @@ function startGame() {
   engine = new GameEngine({
     playerCount: menuPlayers,
     difficulty: menuDiff,
+    aiSpeed: menuAiSpeed,
     shieldTime: menuShield,
+    controlModes: menuControlModes,
   });
   screen = 'playing';
   audio.click();
@@ -87,8 +103,8 @@ function getTopBarButtons() {
   const btns = [];
   let sx = 248;
   for (let i = 0; i < engine.players.length; i++) {
-    btns.push({ kind: 'seat', id: i, x: sx, y: 2, w: 24, h: 14 });
-    sx += 27;
+    btns.push({ kind: 'seat', id: i, x: sx, y: 2, w: 30, h: 14 });
+    sx += 32;
   }
   btns.push({ kind: 'sfx', x: GAME_W - 102, y: 2, w: 48, h: 14 });
   btns.push({ kind: 'menu', x: GAME_W - 50, y: 2, w: 44, h: 14 });
@@ -139,9 +155,23 @@ canvas.addEventListener('mousedown', (e) => {
         return;
       }
     }
+    for (const b of MENU_BTNS.aiSpeeds) {
+      if (pointInRect(pos.x, pos.y, b)) {
+        menuAiSpeed = b.val;
+        audio.click();
+        return;
+      }
+    }
     for (const b of MENU_BTNS.shields) {
       if (pointInRect(pos.x, pos.y, b)) {
         menuShield = b.val;
+        audio.click();
+        return;
+      }
+    }
+    for (const b of MENU_BTNS.controls) {
+      if (pointInRect(pos.x, pos.y, b)) {
+        menuControlModes[b.id] = menuControlModes[b.id] === 'keyboard' ? 'mouse' : 'keyboard';
         audio.click();
         return;
       }
@@ -172,13 +202,8 @@ canvas.addEventListener('mousedown', (e) => {
       for (const b of getTopBarButtons()) {
         if (pointInRect(pos.x, pos.y, b)) {
           if (b.kind === 'seat') {
-            // Switch control to that seat (previous seat becomes AI)
-            const prevId = engine.controlledPlayerId;
-            if (prevId !== b.id) {
-              engine.setSeatAI(prevId, true);
-              engine.switchControlledSeat(b.id);
-              audio.click();
-            }
+            engine.toggleTopBarSeat(b.id);
+            audio.click();
           } else if (b.kind === 'sfx') {
             audio.muted = !audio.muted;
             if (!audio.muted) audio.click();
@@ -223,12 +248,15 @@ window.addEventListener('mouseup', (e) => {
 // Prevent context menu on right click
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-// Keyboard input for QTE dodging (P1: Q/A/Z, P2: W/S/X, P3: E/D/C, P4: R/F/V)
+// Keyboard input (navigation, selection, zone switch, and QTE dodging)
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' || e.key === ' ') {
+    e.preventDefault();
+  }
   if (e.repeat) return;
   if (screen === 'playing' && engine && !engine.winner) {
     audio.init();
-    engine.handleGlobalKeyDown(e.key);
+    engine.handleGlobalKeyDown(e.key, e.code);
   }
 });
 
@@ -253,22 +281,22 @@ function drawMenu(nowSec) {
   // Decorative animated floating biohazard tiles in background
   const demoLetters = ['I', 'N', 'F', 'E', 'C', 'T'];
   for (let i = 0; i < demoLetters.length; i++) {
-    const x = 44 + i * 102;
+    const x = 32 + i * 112;
     const y = 30 + Math.round(Math.sin(nowSec * 2 + i) * 6);
     drawLetterTile(ctx, x, y, 16, { letter: demoLetters[i], infected: i % 2 === 1 }, i % 2 === 1 ? 'infected' : 'normal');
   }
 
   // Main panel
-  drawBevelBox(ctx, 110, 36, 420, 286, '#14192b', '#2c3557', '#090c15', '#05070d');
+  drawBevelBox(ctx, 74, 14, 492, 304, '#14192b', '#2c3557', '#090c15', '#05070d');
 
   // Title banner
-  drawVirusIcon(ctx, 134, 52);
-  drawVirusIcon(ctx, 497, 52);
-  drawText(ctx, 'INFECTIOUS LETTERS', GAME_W / 2, 48, '#8cff3b', 2, '#0b1a04', 'center');
-  drawText(ctx, 'MULTIPLAYER ANAGRAM BATTLE (20 TILES)', GAME_W / 2, 72, '#7ad8ff', 1, '#09101c', 'center');
+  drawVirusIcon(ctx, 96, 22);
+  drawVirusIcon(ctx, 535, 22);
+  drawText(ctx, 'INFECTIOUS LETTERS', GAME_W / 2, 21, '#8cff3b', 2, '#0b1a04', 'center');
+  drawText(ctx, 'MULTIPLAYER ANAGRAM BATTLE (20 TILES)', GAME_W / 2, 39, '#7ad8ff', 1, '#09101c', 'center');
 
   // Player count selector
-  drawText(ctx, 'PLAYERS ON SCREEN:', GAME_W / 2, 99, '#cfd8f0', 1, '#090c15', 'center');
+  drawText(ctx, 'PLAYERS ON SCREEN:', GAME_W / 2, 52, '#cfd8f0', 1, '#090c15', 'center');
   for (const b of MENU_BTNS.players) {
     const active = menuPlayers === b.val;
     const hover = pointInRect(pointer.x, pointer.y, b);
@@ -279,11 +307,11 @@ function drawMenu(nowSec) {
       active ? '#133b25' : '#0f1424',
       active ? '#8cff3b' : '#090c15'
     );
-    drawText(ctx, b.label, b.x + b.w / 2, b.y + 7, active ? '#ffffff' : '#9fb0d6', 1, '#080b12', 'center');
+    drawText(ctx, b.label, b.x + b.w / 2, b.y + 5, active ? '#ffffff' : '#9fb0d6', 1, '#080b12', 'center');
   }
 
   // Difficulty selector
-  drawText(ctx, 'PACE / QTE SPEED:', GAME_W / 2, 145, '#cfd8f0', 1, '#090c15', 'center');
+  drawText(ctx, 'PACE / QTE SPEED:', GAME_W / 2, 84, '#cfd8f0', 1, '#090c15', 'center');
   for (const b of MENU_BTNS.diffs) {
     const active = menuDiff === b.val;
     const hover = pointInRect(pointer.x, posY(pointer), b);
@@ -294,11 +322,26 @@ function drawMenu(nowSec) {
       active ? '#3d280c' : '#0f1424',
       active ? '#ffd447' : '#090c15'
     );
-    drawText(ctx, b.label, b.x + b.w / 2, b.y + 7, active ? '#ffffff' : '#9fb0d6', 1, '#080b12', 'center');
+    drawText(ctx, b.label, b.x + b.w / 2, b.y + 5, active ? '#ffffff' : '#9fb0d6', 1, '#080b12', 'center');
+  }
+
+  // AI speed selector
+  drawText(ctx, 'AI SPEED:', GAME_W / 2, 116, '#cfd8f0', 1, '#090c15', 'center');
+  for (const b of MENU_BTNS.aiSpeeds) {
+    const active = menuAiSpeed === b.val;
+    const hover = pointInRect(pointer.x, pointer.y, b);
+    drawBevelBox(
+      ctx, b.x, b.y, b.w, b.h,
+      active ? '#4d2359' : hover ? '#242e4d' : '#1b2238',
+      active ? '#e28cff' : '#3a466e',
+      active ? '#2b1033' : '#0f1424',
+      active ? '#d47bff' : '#090c15'
+    );
+    drawText(ctx, b.label, b.x + b.w / 2, b.y + 5, active ? '#ffffff' : '#9fb0d6', 1, '#080b12', 'center');
   }
 
   // Protection shield duration selector
-  drawText(ctx, 'POST-ATTACK PROTECTION SHIELD:', GAME_W / 2, 191, '#cfd8f0', 1, '#090c15', 'center');
+  drawText(ctx, 'POST-ATTACK PROTECTION SHIELD:', GAME_W / 2, 148, '#cfd8f0', 1, '#090c15', 'center');
   for (const b of MENU_BTNS.shields) {
     const active = menuShield === b.val;
     const hover = pointInRect(pointer.x, pointer.y, b);
@@ -309,7 +352,37 @@ function drawMenu(nowSec) {
       active ? '#0d293b' : '#0f1424',
       active ? '#39c6ff' : '#090c15'
     );
-    drawText(ctx, b.label, b.x + b.w / 2, b.y + 7, active ? '#ffffff' : '#9fb0d6', 1, '#080b12', 'center');
+    drawText(ctx, b.label, b.x + b.w / 2, b.y + 5, active ? '#ffffff' : '#9fb0d6', 1, '#080b12', 'center');
+  }
+
+  // Per-player control mode selector
+  drawText(ctx, 'PLAYER CONTROLS (CLICK TO TOGGLE):', GAME_W / 2, 180, '#cfd8f0', 1, '#090c15', 'center');
+  for (const b of MENU_BTNS.controls) {
+    const theme = PLAYER_THEMES[b.id];
+    const mode = menuControlModes[b.id];
+    const activeSeat = b.id < menuPlayers;
+    const hover = pointInRect(pointer.x, pointer.y, b);
+    const isKbd = mode === 'keyboard';
+    drawBevelBox(
+      ctx, b.x, b.y, b.w, b.h,
+      !activeSeat ? '#101422' : hover ? '#232c4a' : isKbd ? '#16241d' : '#162038',
+      !activeSeat ? '#232a42' : theme.color,
+      '#0b0e17',
+      !activeSeat ? '#090c15' : theme.color
+    );
+    const roleTxt = !activeSeat ? `${theme.name} OFF` : (b.id === 0 ? `${theme.name} YOU` : `${theme.name} BOT`);
+    const modeTxt = isKbd ? 'KBD ONLY' : 'MOUSE+KBD';
+    drawText(ctx, roleTxt, b.x + b.w / 2, b.y + 6, activeSeat ? theme.color : '#525f80', 1, '#080b12', 'center');
+    drawText(
+      ctx,
+      modeTxt,
+      b.x + b.w / 2,
+      b.y + 19,
+      !activeSeat ? '#3f4a66' : isKbd ? '#8cff3b' : '#7ad8ff',
+      1,
+      '#080b12',
+      'center'
+    );
   }
 
   // Start button
@@ -322,7 +395,7 @@ function drawMenu(nowSec) {
     '#144a18',
     '#071408'
   );
-  drawText(ctx, 'START MATCH', GAME_W / 2, MENU_BTNS.start.y + 8, '#ffffff', 2, '#0a210c', 'center');
+  drawText(ctx, 'START MATCH', GAME_W / 2, MENU_BTNS.start.y + 6, '#ffffff', 2, '#0a210c', 'center');
 
   // How to play button
   const hHover = pointInRect(pointer.x, pointer.y, MENU_BTNS.howto);
@@ -334,9 +407,10 @@ function drawMenu(nowSec) {
     '#101526',
     '#080b14'
   );
-  drawText(ctx, 'HOW TO PLAY', GAME_W / 2, MENU_BTNS.howto.y + 7, '#b9caf2', 1, '#080b14', 'center');
+  drawText(ctx, 'HOW TO PLAY', GAME_W / 2, MENU_BTNS.howto.y + 6, '#b9caf2', 1, '#080b14', 'center');
 
-  drawText(ctx, 'MOUSE TO BUILD & INFECT  |  KEYS TO DODGE QTE', GAME_W / 2, 336, '#6e7da6', 1, null, 'center');
+  drawText(ctx, 'P1 KBD: WASD MOVE  SPACE SELECT  V POOL/GRID  1/2/3 QTE', GAME_W / 2, 297, '#8da0cc', 1, '#080b14', 'center');
+  drawText(ctx, 'MOUSE WORKS ON MENUS & TOP BAR IN ALL CONTROL MODES', GAME_W / 2, 340, '#6e7da6', 1, null, 'center');
 }
 
 function posY(p) {
@@ -345,29 +419,30 @@ function posY(p) {
 
 function drawHowTo(nowSec) {
   drawBackgroundGrid(nowSec);
-  drawBevelBox(ctx, 64, 24, 512, 318, '#14192b', '#2c3557', '#090c15', '#05070d');
-  drawText(ctx, 'HOW TO PLAY - INFECTIOUS LETTERS', GAME_W / 2, 38, '#8cff3b', 1, '#080b14', 'center');
+  drawBevelBox(ctx, 56, 20, 528, 326, '#14192b', '#2c3557', '#090c15', '#05070d');
+  drawText(ctx, 'HOW TO PLAY - INFECTIOUS LETTERS', GAME_W / 2, 32, '#8cff3b', 1, '#080b14', 'center');
 
   const lines = [
-    ['1. BUILD A CROSSWORD (20 STARTING LETTERS)', '#38e8ff'],
-    ['DRAG OR CLICK LETTERS FROM YOUR RACK ONTO YOUR GRID.', '#dbe4ff'],
-    ['ALL WORDS MUST BE VALID ENGLISH (2+ LETTERS) & CONNECTED.', '#dbe4ff'],
-    ['2. SPELL WORDS TO INFECT FOES!', '#8cff3b'],
-    ['EVERY NEW WORD ARMS +1 INFECT! DRAG ANY RACK LETTER', '#dbe4ff'],
-    ['ONTO ANOTHER PLAYER TO DUMP THAT LETTER ON THEM!', '#dbe4ff'],
-    ['3. DODGE WITH KEYBOARD QTE (4 RANDOM KEYS)', '#ffd447'],
-    ['PRESS YOUR 4 KEYS IN ORDER BEFORE TIME RUNS OUT!', '#dbe4ff'],
-    ['P1: Q/A/Z   P2: W/S/X   P3: E/D/C   P4: R/F/V', '#fff1b8'],
-    ['4. PROTECTION SHIELD & WINNING', '#d47bff'],
-    ['EVERY ATTACK GRANTS 3-5S SHIELD AFTER IT RESOLVES.', '#dbe4ff'],
-    ['FINISH ANY ACTIVE QTE WITH 0 LETTERS LEFT TO WIN!', '#ffffff'],
+    ['1. BUILD A CROSSWORD (20 STARTING LETTERS)', '#38e8ff', true],
+    ['KBD: WASD MOVE, SPACE SELECT, V SWITCH POOL/GRID.', '#dbe4ff', false],
+    ['MOUSE: DRAG OR CLICK LETTERS FROM RACK ONTO YOUR GRID.', '#dbe4ff', false],
+    ['2. SPELL WORDS TO INFECT FOES!', '#8cff3b', true],
+    ['EVERY NEW WORD ARMS +1 INFECT! PICK A RACK TILE, SELECT', '#dbe4ff', false],
+    ['ANOTHER PLAYER WITH DIRECTION KEYS & SELECT (OR DRAG).', '#dbe4ff', false],
+    ['3. CLEAR / SHUFFLE & DODGE QTE', '#ffd447', true],
+    ['KBD: PRESS UP FROM RACK FOR CLEAR/SHUFFLE, DOWN BACK.', '#dbe4ff', false],
+    ['QTE KEYS: P1:1/2/3  P2:4/5/6  P3:I/O/P  P4:8/9/0', '#fff1b8', false],
+    ['4. KEYBOARD MAPPINGS (NAV / SWITCH / SELECT)', '#ff9e6d', true],
+    ['P1: WASD / V / SPACE    P2: Q,E,Z,C / B / X', '#fff1b8', false],
+    ['P3: R,T,Y,U / N / 7     P4: F,G,H,J / M / K', '#fff1b8', false],
+    ['5. PROTECTION SHIELD & WINNING', '#d47bff', true],
+    ['3-5S SHIELD AFTER ATTACK. 0 LETTERS + VALID GRID = WIN!', '#ffffff', false],
   ];
 
-  let ly = 56;
-  for (const [txt, col] of lines) {
-    const isHeader = col !== '#dbe4ff' && col !== '#ffffff' && col !== '#fff1b8';
-    drawText(ctx, txt, 84, ly, col, 1, '#080b14');
-    ly += isHeader ? 14 : 17;
+  let ly = 50;
+  for (const [txt, col, isHeader] of lines) {
+    drawText(ctx, txt, 76, ly, col, 1, '#080b14');
+    ly += isHeader ? 13 : 16;
   }
 
   const b = MENU_BTNS.howtoBack;
@@ -396,7 +471,8 @@ function drawTopBar() {
     const hover = pointInRect(pointer.x, pointer.y, b);
     if (b.kind === 'seat') {
       const p = engine.players[b.id];
-      const active = engine.controlledPlayerId === b.id;
+      const active = !p.isAI;
+      const modeChar = p.controlMode === 'keyboard' ? 'K' : 'M';
       drawBevelBox(
         ctx, b.x, b.y, b.w, b.h,
         active ? p.theme.dark : hover ? '#242d4a' : '#161c30',
@@ -404,7 +480,7 @@ function drawTopBar() {
         '#0c101c',
         active ? p.theme.color : '#070910'
       );
-      drawText(ctx, p.theme.name, b.x + b.w / 2, b.y + 3, active ? '#ffffff' : p.theme.color, 1, null, 'center');
+      drawText(ctx, `${p.theme.name}${modeChar}`, b.x + b.w / 2, b.y + 3, active ? '#ffffff' : p.theme.color, 1, null, 'center');
     } else if (b.kind === 'sfx') {
       drawBevelBox(ctx, b.x, b.y, b.w, b.h, hover ? '#283252' : '#182036', '#415180', '#0c101c', '#070910');
       drawText(ctx, audio.muted ? 'SFX OFF' : 'SFX ON', b.x + b.w / 2, b.y + 3, audio.muted ? '#ff7585' : '#8cff3b', 1, null, 'center');
@@ -415,12 +491,35 @@ function drawTopBar() {
   }
 }
 
+function drawKbdOutline(x, y, w, h, color) {
+  const rx = Math.round(x);
+  const ry = Math.round(y);
+  const rw = Math.round(w);
+  const rh = Math.round(h);
+
+  // Dark 1px outer halo for crisp readability over any tile color
+  ctx.fillStyle = '#070910';
+  ctx.fillRect(rx - 2, ry - 2, rw + 4, 1);
+  ctx.fillRect(rx - 2, ry + rh + 1, rw + 4, 1);
+  ctx.fillRect(rx - 2, ry - 1, 1, rh + 2);
+  ctx.fillRect(rx + rw + 1, ry - 1, 1, rh + 2);
+
+  // 2px player-colored rectangular outline
+  ctx.fillStyle = color;
+  ctx.fillRect(rx - 1, ry - 1, rw + 2, 2);
+  ctx.fillRect(rx - 1, ry + rh - 1, rw + 2, 2);
+  ctx.fillRect(rx - 1, ry + 1, 2, Math.max(0, rh - 2));
+  ctx.fillRect(rx + rw - 1, ry + 1, 2, Math.max(0, rh - 2));
+}
+
 function drawPlayerQuadrant(p, nowSec) {
   const { qx, qy, qw, qh, gridX, gridY, gridW, gridH, sideX, sideY, sideW, sideH, rackX, rackY, rackW, rackH, qteBar, shuffleBtn, clearBtn } = p.layout;
-  const isHuman = p.id === engine.controlledPlayerId;
-  const controlledPlayer = engine.players[engine.controlledPlayerId];
+  const isHuman = !p.isAI;
+  const isMouseHuman = p.id === engine.controlledPlayerId && p.controlMode === 'mouse' && !p.isAI;
+  const controlledPlayer = engine.controlledPlayerId !== null ? engine.players[engine.controlledPlayerId] : null;
   const humanDraggingAttack =
     controlledPlayer &&
+    controlledPlayer.controlMode === 'mouse' &&
     controlledPlayer.id !== p.id &&
     controlledPlayer.held &&
     controlledPlayer.held.fromType === 'rack' &&
@@ -507,9 +606,12 @@ function drawPlayerQuadrant(p, nowSec) {
     } else if (p.pendingAttacks > 0 && p.rack.length > 0) {
       const blink = Math.floor(nowSec * 5) % 2 === 0;
       drawVirusIcon(ctx, qteBar.x + 72, qteBar.y + 9);
+      const attackHint = p.controlMode === 'keyboard'
+        ? `INFECT x${p.pendingAttacks}: PICK RACK TILE!`
+        : `INFECT x${p.pendingAttacks}: DRAG RACK TILE!`;
       drawText(
         ctx,
-        `INFECT x${p.pendingAttacks}: DRAG RACK TILE!`,
+        attackHint,
         qteBar.x + 85,
         qteBar.y + 10,
         blink ? '#b8ff57' : '#ffd447',
@@ -547,8 +649,8 @@ function drawPlayerQuadrant(p, nowSec) {
       ctx.fillStyle = (r + c) % 2 === 0 ? '#111728' : '#141b2e';
       ctx.fillRect(cx, cy, TILE_SIZE - 1, TILE_SIZE - 1);
 
-      // Hover highlight for human player
-      if (isHuman && p.held && p.cursor.x >= cx && p.cursor.x < cx + TILE_SIZE && p.cursor.y >= cy && p.cursor.y < cy + TILE_SIZE) {
+      // Hover highlight for mouse-controlled human player
+      if (isMouseHuman && p.held && p.cursor.x >= cx && p.cursor.x < cx + TILE_SIZE && p.cursor.y >= cy && p.cursor.y < cy + TILE_SIZE) {
         ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
         ctx.fillRect(cx, cy, TILE_SIZE - 1, TILE_SIZE - 1);
       }
@@ -558,6 +660,17 @@ function drawPlayerQuadrant(p, nowSec) {
         const st = p.eval.cellState[`${r},${c}`] || 'normal';
         drawLetterTile(ctx, cx, cy, TILE_SIZE, tile, st);
       }
+    }
+  }
+
+  // Keyboard selection outline on grid
+  if (p.controlMode === 'keyboard' && p.kbd.zone === 'grid') {
+    const cx = gridX + p.kbd.gridC * TILE_SIZE;
+    const cy = gridY + p.kbd.gridR * TILE_SIZE;
+    drawKbdOutline(cx, cy, TILE_SIZE, TILE_SIZE, p.theme.color);
+    if (p.held) {
+      drawLetterTile(ctx, cx, cy - 3, TILE_SIZE, p.held.tile, p.held.tile.infected ? 'infected' : 'normal');
+      drawKbdOutline(cx, cy - 3, TILE_SIZE, TILE_SIZE, p.theme.color);
     }
   }
 
@@ -575,14 +688,19 @@ function drawPlayerQuadrant(p, nowSec) {
     drawText(ctx, 'CONNECT ALL!', sideX + 6, sideY + 66, '#ffd447', 1);
   }
 
-  // Shuffle & Clear buttons (active for human)
-  const shHover = isHuman && pointInRect(p.cursor.x, p.cursor.y, shuffleBtn);
-  const clHover = isHuman && pointInRect(p.cursor.x, p.cursor.y, clearBtn);
+  // Shuffle & Clear buttons (active for mouse human or keyboard outline)
+  const shHover = isMouseHuman && pointInRect(p.cursor.x, p.cursor.y, shuffleBtn);
+  const clHover = isMouseHuman && pointInRect(p.cursor.x, p.cursor.y, clearBtn);
   drawBevelBox(ctx, shuffleBtn.x, shuffleBtn.y, shuffleBtn.w, shuffleBtn.h, shHover ? '#2a375e' : '#1a223b', '#44578f', '#0d111f', '#070910');
   drawText(ctx, 'SHUFFLE', shuffleBtn.x + shuffleBtn.w / 2, shuffleBtn.y + 5, '#cfe0ff', 1, null, 'center');
 
   drawBevelBox(ctx, clearBtn.x, clearBtn.y, clearBtn.w, clearBtn.h, clHover ? '#4a2835' : '#2e1a24', '#7a4257', '#170c12', '#070910');
   drawText(ctx, 'CLEAR', clearBtn.x + clearBtn.w / 2, clearBtn.y + 5, '#ffd0d8', 1, null, 'center');
+
+  if (p.controlMode === 'keyboard' && p.kbd.zone === 'buttons') {
+    const btn = p.kbd.buttonId === 'shuffle' ? shuffleBtn : clearBtn;
+    drawKbdOutline(btn.x, btn.y, btn.w, btn.h, p.theme.color);
+  }
 
   // --- BOTTOM LETTER RACK ---
   const rackActiveGlow = p.pendingAttacks > 0 && p.rack.length > 0;
@@ -603,6 +721,25 @@ function drawPlayerQuadrant(p, nowSec) {
     drawText(ctx, 'NO LETTERS LEFT!', rackX + rackW / 2, rackY + 13, '#6eff9a', 1, null, 'center');
   }
 
+  // Keyboard selection outline on rack
+  if (p.controlMode === 'keyboard' && p.kbd.zone === 'rack') {
+    if (p.rack.length > 0) {
+      const idx = Math.max(0, Math.min(p.rack.length - 1, p.kbd.rackIdx));
+      const rect = getRackTileRect(p, idx);
+      drawKbdOutline(rect.x, rect.y, rect.size, rect.size, p.theme.color);
+      if (p.held) {
+        drawLetterTile(ctx, rect.x, rect.y - 6, rect.size, p.held.tile, p.held.tile.infected ? 'infected' : 'normal');
+        drawKbdOutline(rect.x, rect.y - 6, rect.size, rect.size, p.theme.color);
+      }
+    } else {
+      drawKbdOutline(rackX + 4, rackY + 2, 14, 14, p.theme.color);
+      if (p.held) {
+        drawLetterTile(ctx, rackX + 4, rackY + 2, 14, p.held.tile, p.held.tile.infected ? 'infected' : 'normal');
+        drawKbdOutline(rackX + 4, rackY + 2, 14, 14, p.theme.color);
+      }
+    }
+  }
+
   // --- SHIELD VISUAL OVERLAY ---
   if (p.shieldTimer > 0) {
     ctx.strokeStyle = 'rgba(57, 198, 255, 0.55)';
@@ -610,7 +747,7 @@ function drawPlayerQuadrant(p, nowSec) {
     ctx.strokeRect(qx + 3, qy + 3, qw - 6, qh - 6);
   }
 
-  // --- ATTACK DROP TARGET OVERLAY ---
+  // --- ATTACK DROP TARGET OVERLAY (MOUSE MODE) ---
   if (humanDraggingAttack) {
     const check = engine.canReceiveAttack(p);
     const hovering = pointInRect(controlledPlayer.cursor.x, controlledPlayer.cursor.y, { x: qx, y: qy, w: qw, h: qh });
@@ -624,6 +761,46 @@ function drawPlayerQuadrant(p, nowSec) {
       ctx.fillRect(qx + 2, qy + 2, qw - 4, qh - 4);
       drawBevelBox(ctx, qx + 104, qy + 72, 112, 20, '#2e1620', '#ff6b7d', '#14080d', '#ff6b7d');
       drawText(ctx, check.reason + '!', qx + qw / 2, qy + 78, '#ffd2d8', 1, '#14080d', 'center');
+    }
+  }
+
+  // --- TARGET PLAYER OVERLAY (KEYBOARD MODE) ---
+  for (const attacker of engine.players) {
+    if (attacker.isAI || attacker.controlMode !== 'keyboard' || !attacker.held || attacker.kbd.zone !== 'target') {
+      continue;
+    }
+    const isSelectedTarget = attacker.kbd.targetPlayerId === p.id;
+    if (!isSelectedTarget && attacker.id !== p.id && attacker.pendingAttacks > 0) {
+      const check = engine.canReceiveAttack(p);
+      ctx.fillStyle = check.ok ? 'rgba(140, 255, 59, 0.08)' : 'rgba(20, 25, 45, 0.28)';
+      ctx.fillRect(qx + 2, qy + 2, qw - 4, qh - 4);
+    }
+    if (isSelectedTarget) {
+      drawKbdOutline(qx + 3, qy + 3, qw - 6, qh - 6, attacker.theme.color);
+      if (attacker.id === p.id) {
+        drawBevelBox(ctx, qx + 80, qy + 70, 160, 24, '#141d2e', attacker.theme.color, '#080c14', attacker.theme.color);
+        drawLetterTile(ctx, qx + 86, qy + 75, 14, attacker.held.tile, attacker.held.tile.infected ? 'infected' : 'normal');
+        drawText(ctx, 'SELF: UNSELECT', qx + 168, qy + 78, '#ffffff', 1, '#080b14', 'center');
+      } else if (attacker.pendingAttacks > 0) {
+        const check = engine.canReceiveAttack(p);
+        if (check.ok) {
+          ctx.fillStyle = 'rgba(140, 255, 59, 0.18)';
+          ctx.fillRect(qx + 4, qy + 4, qw - 8, qh - 8);
+          drawBevelBox(ctx, qx + 76, qy + 70, 168, 24, '#173812', '#8cff3b', '#0a1c07', attacker.theme.color);
+          drawLetterTile(ctx, qx + 82, qy + 75, 14, attacker.held.tile, 'hazard');
+          drawText(ctx, 'SELECT TO INFECT!', qx + 168, qy + 78, '#ffffff', 1, '#081406', 'center');
+        } else {
+          ctx.fillStyle = 'rgba(20, 25, 45, 0.35)';
+          ctx.fillRect(qx + 4, qy + 4, qw - 8, qh - 8);
+          drawBevelBox(ctx, qx + 92, qy + 70, 136, 24, '#2e1620', '#ff6b7d', '#14080d', attacker.theme.color);
+          drawLetterTile(ctx, qx + 98, qy + 75, 14, attacker.held.tile, attacker.held.tile.infected ? 'infected' : 'normal');
+          drawText(ctx, check.reason + '!', qx + 168, qy + 78, '#ffd2d8', 1, '#14080d', 'center');
+        }
+      } else {
+        drawBevelBox(ctx, qx + 76, qy + 70, 168, 24, '#292212', '#ffd447', '#141007', attacker.theme.color);
+        drawLetterTile(ctx, qx + 82, qy + 75, 14, attacker.held.tile, attacker.held.tile.infected ? 'infected' : 'normal');
+        drawText(ctx, 'SPELL WORD FIRST!', qx + 168, qy + 78, '#fff1b8', 1, '#141007', 'center');
+      }
     }
   }
 }
@@ -654,9 +831,9 @@ function drawPlaying(nowSec) {
     drawLetterTile(ctx, x - TILE_SIZE / 2, y - TILE_SIZE / 2, TILE_SIZE, proj.tile, 'hazard');
   }
 
-  // Draw held tiles attached to player cursors
+  // Draw held tiles attached to mouse-mode player cursors
   for (const p of engine.players) {
-    if (p.held) {
+    if (p.held && p.controlMode === 'mouse') {
       drawLetterTile(
         ctx,
         p.cursor.x - TILE_SIZE / 2,
@@ -679,9 +856,16 @@ function drawPlaying(nowSec) {
     drawText(ctx, pop.text, pop.x, pop.y, pop.color, 1, '#080b14', 'center');
   }
 
-  // Draw ALL players' independent pixel-art mouse cursors!
+  // Draw pixel-art mouse cursors ONLY for players using mouse control mode!
   for (const p of engine.players) {
-    drawPixelCursor(ctx, p.cursor.x, p.cursor.y, p.theme.color, p.theme.light, p.theme.name);
+    if (p.controlMode === 'mouse') {
+      drawPixelCursor(ctx, p.cursor.x, p.cursor.y, p.theme.color, p.theme.light, p.theme.name);
+    }
+  }
+
+  // Allow mouse cursor visibility on top bar buttons even when no player uses mouse controls
+  if (!engine.winner && engine.controlledPlayerId === null && pointer.inside && pointer.y < TOP_BAR_H) {
+    drawPixelCursor(ctx, pointer.x, pointer.y, '#38e8ff', '#bdf7ff', '');
   }
 
   ctx.restore();

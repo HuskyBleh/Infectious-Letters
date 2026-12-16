@@ -11,4 +11,4 @@ This is the GitHub repository for the Resilient Kiosks project's demo game, Infe
 3. Open a web browser and go to localhost:8010
 
 ### Controls:
-Mouse cursor to select and place letters, Q A Z for QTE actions (player 1).
+Mouse cursor to select and place letters, 1, 2, 3 for QTE actions (player 1).

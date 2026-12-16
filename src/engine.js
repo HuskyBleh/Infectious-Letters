@@ -13,10 +13,18 @@ export const TILE_SIZE = 14;
 export const START_TILES = 20;
 
 export const PLAYER_QTE_KEYS = [
-  ['Q', 'A', 'Z'],
-  ['W', 'S', 'X'],
-  ['E', 'D', 'C'],
-  ['R', 'F', 'V'],
+  ['1', '2', '3'],
+  ['4', '5', '6'],
+  ['I', 'O', 'P'],
+  ['8', '9', '0'],
+];
+
+// Positional directional order: [up, left, down, right] matching W, A, S, D
+export const PLAYER_KBD_CONTROLS = [
+  { up: 'W', left: 'A', down: 'S', right: 'D', switchKey: 'V', selectKey: 'SPACE' },
+  { up: 'Q', left: 'E', down: 'Z', right: 'C', switchKey: 'B', selectKey: 'X' },
+  { up: 'R', left: 'T', down: 'Y', right: 'U', switchKey: 'N', selectKey: '7' },
+  { up: 'F', left: 'G', down: 'H', right: 'J', switchKey: 'M', selectKey: 'K' },
 ];
 
 export const KEY_TO_PLAYER = {};
@@ -26,12 +34,40 @@ PLAYER_QTE_KEYS.forEach((keys, pid) => {
   });
 });
 
+export const KEY_TO_KBD_ACTION = {};
+PLAYER_KBD_CONTROLS.forEach((cfg, pid) => {
+  KEY_TO_KBD_ACTION[cfg.up] = { pid, kind: 'move', dir: 'up' };
+  KEY_TO_KBD_ACTION[cfg.left] = { pid, kind: 'move', dir: 'left' };
+  KEY_TO_KBD_ACTION[cfg.down] = { pid, kind: 'move', dir: 'down' };
+  KEY_TO_KBD_ACTION[cfg.right] = { pid, kind: 'move', dir: 'right' };
+  KEY_TO_KBD_ACTION[cfg.switchKey] = { pid, kind: 'switch' };
+  KEY_TO_KBD_ACTION[cfg.selectKey] = { pid, kind: 'select' };
+});
+
 export const PLAYER_THEMES = [
   { id: 0, name: 'P1', color: '#38e8ff', light: '#bdf7ff', dark: '#10708a', bg: '#131d2b' },
   { id: 1, name: 'P2', color: '#ff6b5b', light: '#ffc2ba', dark: '#8c231b', bg: '#24151c' },
   { id: 2, name: 'P3', color: '#ffd447', light: '#fff1b8', dark: '#8a6810', bg: '#211d13' },
   { id: 3, name: 'P4', color: '#d47bff', light: '#f2d4ff', dark: '#6c248c', bg: '#1f1529' },
 ];
+
+export const AI_SPEEDS = {
+  easy: {
+    label: 'EASY',
+    mul: 0.25,
+    qteDelayMul: 1.8,
+  },
+  normal: {
+    label: 'NORMAL',
+    mul: 0.5,
+    qteDelayMul: 1.35,
+  },
+  hard: {
+    label: 'HARD',
+    mul: 1.0,
+    qteDelayMul: 1.0,
+  },
+};
 
 export const DIFFICULTIES = {
   chill: {
@@ -113,6 +149,15 @@ export function getPlayerLayout(index, playerCount) {
   };
 }
 
+export function getRackPerRow(player) {
+  const { rackW } = player.layout;
+  const count = player.rack.length;
+  const veryFull = count > 38;
+  const size = veryFull ? 13 : 14;
+  const gap = count <= 18 ? 2 : 1;
+  return Math.max(1, Math.floor((rackW - 6) / (size + gap)));
+}
+
 export function getRackTileRect(player, idx) {
   const { rackX, rackY, rackW } = player.layout;
   const count = player.rack.length;
@@ -129,7 +174,7 @@ export function getRackTileRect(player, idx) {
   };
 }
 
-export function createPlayer(index, playerCount, isAI, diffConfig) {
+export function createPlayer(index, playerCount, isAI, diffConfig, controlMode = 'keyboard') {
   const theme = PLAYER_THEMES[index];
   const layout = getPlayerLayout(index, playerCount);
   const grid = Array.from({ length: GRID_ROWS }, () => Array(GRID_COLS).fill(null));
@@ -141,6 +186,7 @@ export function createPlayer(index, playerCount, isAI, diffConfig) {
     name: isAI ? `${theme.name} BOT` : `${theme.name} YOU`,
     theme,
     isAI,
+    controlMode, // 'keyboard' | 'mouse'
     layout,
     grid,
     rack,
@@ -148,7 +194,15 @@ export function createPlayer(index, playerCount, isAI, diffConfig) {
     pendingAttacks: 0,
     shieldTimer: 0,
     qte: null,
-    held: null, // { tile, fromType: 'rack'|'grid', fromR, fromC }
+    held: null, // { tile, fromType: 'rack'|'grid', fromR, fromC, fromRackIdx? }
+    kbd: {
+      zone: 'rack', // 'rack' | 'grid' | 'buttons' | 'target'
+      gridR: Math.floor(GRID_ROWS / 2),
+      gridC: Math.floor(GRID_COLS / 2) - 1,
+      rackIdx: 0,
+      buttonId: 'clear', // 'shuffle' | 'clear'
+      targetPlayerId: index,
+    },
     cursor: {
       x: layout.qx + QUAD_W / 2,
       y: layout.qy + QUAD_H / 2,
@@ -163,7 +217,8 @@ export function createPlayer(index, playerCount, isAI, diffConfig) {
       isCompleteValid: false,
     },
     ai: {
-      timer: 0.4 + index * 0.25,
+      timer: (0.4 + index * 0.25) / (diffConfig.aiSpeedMul || 0.5),
+      kbdStepTimer: 0,
       plan: [], // queue of actions: { type, ... }
       draggingToTarget: null,
       pauseTimer: 0,
@@ -304,15 +359,24 @@ export class GameEngine {
     this.playerCount = options.playerCount || 4;
     this.difficultyKey = options.difficulty || 'normal';
     this.diff = DIFFICULTIES[this.difficultyKey] || DIFFICULTIES.normal;
+    this.aiSpeedKey = options.aiSpeed || 'normal';
+    this.aiSpeed = AI_SPEEDS[this.aiSpeedKey] || AI_SPEEDS.normal;
     this.shieldTime = [3, 4, 5].includes(options.shieldTime) ? options.shieldTime : 4;
-    this.controlledPlayerId = 0; // Which player seat the real mouse drives (default P1)
-    this.elapsed = 0;
-    this.winner = null;
+    const controlModes = Array.isArray(options.controlModes)
+      ? options.controlModes
+      : ['keyboard', 'keyboard', 'keyboard', 'keyboard'];
 
+    const playerDiff = { ...this.diff, aiSpeedMul: this.aiSpeed.mul };
     this.players = [];
     for (let i = 0; i < this.playerCount; i++) {
-      this.players.push(createPlayer(i, this.playerCount, i !== 0, this.diff));
+      const mode = controlModes[i] === 'mouse' ? 'mouse' : 'keyboard';
+      this.players.push(createPlayer(i, this.playerCount, i !== 0, playerDiff, mode));
     }
+
+    // Which human seat the physical mouse controls (only if that seat uses 'mouse' mode)
+    this.controlledPlayerId = this.players[0]?.controlMode === 'mouse' ? 0 : null;
+    this.elapsed = 0;
+    this.winner = null;
 
     this.projectiles = []; // Flying infectious tiles arcing into target QTE zone
     this.particles = [];
@@ -363,34 +427,82 @@ export class GameEngine {
   setSeatAI(playerId, isAI) {
     const p = this.players[playerId];
     if (!p) return;
+    if (p.held) this.returnHeldTile(p);
     p.isAI = isAI;
-    p.name = isAI ? `${p.theme.name} BOT` : `${p.theme.name} HUMAN`;
+    p.name = isAI ? `${p.theme.name} BOT` : `${p.theme.name} YOU`;
     p.ai.plan = [];
+    if (isAI && this.controlledPlayerId === playerId) {
+      this.controlledPlayerId = null;
+    }
+  }
+
+  toggleTopBarSeat(playerId) {
+    const p = this.players[playerId];
+    if (!p) return;
+
+    if (p.controlMode === 'mouse') {
+      if (this.controlledPlayerId === playerId) {
+        // Only toggle mouse seat off if another human seat exists
+        const otherHuman = this.players.some((other) => other.id !== playerId && !other.isAI);
+        if (otherHuman) {
+          this.setSeatAI(playerId, true);
+        }
+        return;
+      }
+      // Reassign physical mouse from any previous mouse-controlled seat
+      if (this.controlledPlayerId !== null) {
+        this.setSeatAI(this.controlledPlayerId, true);
+      }
+      this.switchControlledSeat(playerId);
+    } else {
+      // Keyboard-mode seats can be toggled independently so an external API can drive P2-P4
+      const nextIsAI = !p.isAI;
+      if (nextIsAI) {
+        const otherHuman = this.players.some((other) => other.id !== playerId && !other.isAI);
+        if (!otherHuman) return;
+      }
+      this.setSeatAI(playerId, nextIsAI);
+    }
   }
 
   switchControlledSeat(playerId) {
-    const prev = this.players[this.controlledPlayerId];
+    const prev = this.controlledPlayerId !== null ? this.players[this.controlledPlayerId] : null;
     if (prev && prev.held) {
       this.returnHeldTile(prev);
     }
-    this.controlledPlayerId = playerId;
     const next = this.players[playerId];
-    if (next) {
-      next.isAI = false;
-      next.name = `${next.theme.name} YOU`;
-      next.ai.plan = [];
+    if (!next) return;
+    this.controlledPlayerId = next.controlMode === 'mouse' ? playerId : null;
+    next.isAI = false;
+    next.name = `${next.theme.name} YOU`;
+    next.ai.plan = [];
+  }
+
+  clampKbdRackIdx(player) {
+    if (player.rack.length === 0) {
+      player.kbd.rackIdx = 0;
+    } else {
+      player.kbd.rackIdx = Math.max(0, Math.min(player.rack.length - 1, player.kbd.rackIdx));
     }
   }
 
   returnHeldTile(player) {
     if (!player.held) return;
-    const { tile, fromType, fromR, fromC } = player.held;
+    const { tile, fromType, fromR, fromC, fromRackIdx } = player.held;
     if (fromType === 'grid' && !player.grid[fromR][fromC]) {
       player.grid[fromR][fromC] = tile;
+    } else if (fromType === 'rack' && typeof fromRackIdx === 'number') {
+      const insertAt = Math.max(0, Math.min(player.rack.length, fromRackIdx));
+      player.rack.splice(insertAt, 0, tile);
+      player.kbd.rackIdx = insertAt;
     } else {
       player.rack.push(tile);
     }
     player.held = null;
+    if (player.kbd.zone === 'target') {
+      player.kbd.zone = 'rack';
+    }
+    this.clampKbdRackIdx(player);
     this.afterBoardChange(player, false);
   }
 
@@ -399,7 +511,7 @@ export class GameEngine {
       const j = Math.floor(Math.random() * (i + 1));
       [player.rack[i], player.rack[j]] = [player.rack[j], player.rack[i]];
     }
-    if (player.id === this.controlledPlayerId) audio.click();
+    if (!player.isAI || player.id === this.controlledPlayerId) audio.click();
   }
 
   clearBoard(player) {
@@ -415,8 +527,9 @@ export class GameEngine {
       }
     }
     if (moved) {
+      this.clampKbdRackIdx(player);
       this.afterBoardChange(player, false);
-      if (player.id === this.controlledPlayerId) audio.place();
+      if (!player.isAI || player.id === this.controlledPlayerId) audio.place();
     }
   }
 
@@ -501,7 +614,7 @@ export class GameEngine {
       duration: 0.36,
     });
 
-    if (attacker.id === this.controlledPlayerId || target.id === this.controlledPlayerId) {
+    if (!attacker.isAI || !target.isAI || attacker.id === this.controlledPlayerId || target.id === this.controlledPlayerId) {
       audio.launchInfect();
     }
     return true;
@@ -534,7 +647,7 @@ export class GameEngine {
       timer: this.diff.qteTime,
       maxTime: this.diff.qteTime,
       errorFlash: 0,
-      aiNextKeyTimer: this.diff.aiQteReaction + Math.random() * 0.25,
+      aiNextKeyTimer: (this.diff.aiQteReaction + Math.random() * 0.25) * this.aiSpeed.qteDelayMul,
     };
 
     target.flashTimer = 0.25;
@@ -542,15 +655,248 @@ export class GameEngine {
     this.addPopup(`INCOMING ${tile.letter}!`, qteBar.x + 90, qteBar.y + 18, '#8cff3b', 0.9);
   }
 
-  handleGlobalKeyDown(rawKey) {
+  handleGlobalKeyDown(rawKey, code = '') {
     if (this.winner) return false;
-    const key = String(rawKey).toUpperCase();
-    const ownerId = KEY_TO_PLAYER[key];
-    if (ownerId === undefined) return false;
+    const key = (code === 'Space' || rawKey === ' ' || rawKey === 'Spacebar')
+      ? 'SPACE'
+      : String(rawKey).toUpperCase();
 
-    const player = this.players[ownerId];
-    if (!player || player.isAI || !player.qte) return false;
-    return this.handleQTEKey(player, key);
+    // 1. Check defensive QTE keys (active for BOTH 'keyboard' and 'mouse' control modes)
+    const qteOwnerId = KEY_TO_PLAYER[key];
+    if (qteOwnerId !== undefined) {
+      const player = this.players[qteOwnerId];
+      if (!player || player.isAI || !player.qte) return false;
+      return this.handleQTEKey(player, key);
+    }
+
+    // 2. Check keyboard-only navigation / switch / select keys
+    const act = KEY_TO_KBD_ACTION[key];
+    if (!act) return false;
+    const player = this.players[act.pid];
+    if (!player || player.isAI || player.controlMode !== 'keyboard') return false;
+
+    if (act.kind === 'move') {
+      return this.kbdMove(player, act.dir);
+    }
+    if (act.kind === 'switch') {
+      return this.kbdSwitch(player);
+    }
+    if (act.kind === 'select') {
+      return this.kbdSelect(player);
+    }
+    return false;
+  }
+
+  getTargetNeighbor(currentId, dir) {
+    if (this.playerCount <= 1) return 0;
+    if (this.playerCount === 2) {
+      if (dir === 'left') return 0;
+      if (dir === 'right') return 1;
+      return currentId;
+    }
+    const row = Math.floor(currentId / 2);
+    const col = currentId % 2;
+    let nr = row;
+    let nc = col;
+    if (dir === 'up') nr = Math.max(0, row - 1);
+    else if (dir === 'down') nr = Math.min(1, row + 1);
+    else if (dir === 'left') nc = Math.max(0, col - 1);
+    else if (dir === 'right') nc = Math.min(1, col + 1);
+
+    let nextId = nr * 2 + nc;
+    if (nextId >= this.playerCount) {
+      // 3-player fallback when moving into missing bottom-right slot
+      if (dir === 'down' && currentId === 1) nextId = 2;
+      else if (dir === 'right' && currentId === 2) nextId = 1;
+      else nextId = currentId;
+    }
+    return nextId;
+  }
+
+  kbdMove(player, dir) {
+    const kbd = player.kbd;
+    if (kbd.zone === 'grid') {
+      if (dir === 'up') kbd.gridR = Math.max(0, kbd.gridR - 1);
+      else if (dir === 'down') kbd.gridR = Math.min(GRID_ROWS - 1, kbd.gridR + 1);
+      else if (dir === 'left') kbd.gridC = Math.max(0, kbd.gridC - 1);
+      else if (dir === 'right') kbd.gridC = Math.min(GRID_COLS - 1, kbd.gridC + 1);
+      return true;
+    }
+
+    if (kbd.zone === 'rack') {
+      this.clampKbdRackIdx(player);
+      const len = player.rack.length;
+      const perRow = getRackPerRow(player);
+      const row = Math.floor(kbd.rackIdx / perRow);
+
+      if (dir === 'left') {
+        if (len > 0 && kbd.rackIdx > 0) kbd.rackIdx--;
+      } else if (dir === 'right') {
+        if (len > 0 && kbd.rackIdx < len - 1) kbd.rackIdx++;
+      } else if (dir === 'down') {
+        if (len > 0 && (row + 1) * perRow < len) {
+          kbd.rackIdx = Math.min(len - 1, kbd.rackIdx + perRow);
+        }
+      } else if (dir === 'up') {
+        if (len > 0 && row > 0) {
+          kbd.rackIdx = Math.max(0, kbd.rackIdx - perRow);
+        } else {
+          kbd.zone = 'buttons';
+          kbd.buttonId = 'clear';
+        }
+      }
+      return true;
+    }
+
+    if (kbd.zone === 'buttons') {
+      if (dir === 'left') kbd.buttonId = 'shuffle';
+      else if (dir === 'right') kbd.buttonId = 'clear';
+      else if (dir === 'down') {
+        kbd.zone = 'rack';
+        this.clampKbdRackIdx(player);
+      }
+      return true;
+    }
+
+    if (kbd.zone === 'target') {
+      kbd.targetPlayerId = this.getTargetNeighbor(kbd.targetPlayerId, dir);
+      return true;
+    }
+
+    return false;
+  }
+
+  kbdSwitch(player) {
+    const kbd = player.kbd;
+    if (kbd.zone === 'target') {
+      kbd.zone = 'grid';
+      return true;
+    }
+    if (kbd.zone === 'grid') {
+      if (player.held && player.held.fromType === 'rack') {
+        kbd.zone = 'target';
+        kbd.targetPlayerId = player.id;
+      } else {
+        kbd.zone = 'rack';
+        this.clampKbdRackIdx(player);
+      }
+      return true;
+    }
+    // From 'rack' or 'buttons' -> switch to main grid
+    kbd.zone = 'grid';
+    return true;
+  }
+
+  kbdSelect(player) {
+    const kbd = player.kbd;
+    const playSfx = !player.isAI;
+
+    if (kbd.zone === 'buttons') {
+      if (kbd.buttonId === 'clear') {
+        this.clearBoard(player);
+        return true;
+      }
+      if (kbd.buttonId === 'shuffle') {
+        this.shuffleRack(player);
+        return true;
+      }
+      return false;
+    }
+
+    if (kbd.zone === 'target') {
+      if (!player.held) {
+        kbd.zone = 'rack';
+        this.clampKbdRackIdx(player);
+        return false;
+      }
+      const target = this.players[kbd.targetPlayerId];
+      if (!target || target.id === player.id) {
+        this.returnHeldTile(player);
+        kbd.zone = 'rack';
+        if (playSfx) audio.place();
+        return true;
+      }
+
+      const held = player.held;
+      if (player.pendingAttacks > 0 && held.fromType === 'rack') {
+        const check = this.canReceiveAttack(target);
+        if (check.ok) {
+          const sx = player.layout.rackX + player.layout.rackW / 2;
+          const sy = player.layout.rackY + 8;
+          player.held = null;
+          kbd.zone = 'rack';
+          this.clampKbdRackIdx(player);
+          this.launchInfection(player, target, held.tile, sx, sy);
+          this.afterBoardChange(player, false);
+          return true;
+        }
+        this.addPopup(check.reason + '!', target.layout.qx + QUAD_W / 2, target.layout.qy + 76, '#ff6b6b', 0.9);
+        if (playSfx) audio.qteMiss();
+        this.returnHeldTile(player);
+        kbd.zone = 'rack';
+        return true;
+      }
+
+      this.addPopup('SPELL WORD FIRST!', target.layout.qx + QUAD_W / 2, target.layout.qy + 76, '#ffd447', 0.9);
+      if (playSfx) audio.qteMiss();
+      this.returnHeldTile(player);
+      kbd.zone = 'rack';
+      return true;
+    }
+
+    if (kbd.zone === 'rack') {
+      if (player.held) {
+        player.rack.push(player.held.tile);
+        player.held = null;
+        kbd.rackIdx = player.rack.length - 1;
+        if (playSfx) audio.place();
+        this.afterBoardChange(player, false);
+        return true;
+      }
+      if (player.rack.length === 0) return false;
+      this.clampKbdRackIdx(player);
+      const idx = kbd.rackIdx;
+      const [tile] = player.rack.splice(idx, 1);
+      player.held = { tile, fromType: 'rack', fromR: -1, fromC: -1, fromRackIdx: idx };
+      this.clampKbdRackIdx(player);
+      kbd.zone = 'target';
+      kbd.targetPlayerId = player.id;
+      if (playSfx) audio.pickup();
+      return true;
+    }
+
+    if (kbd.zone === 'grid') {
+      const r = kbd.gridR;
+      const c = kbd.gridC;
+      if (player.held) {
+        const held = player.held;
+        const existing = player.grid[r][c];
+        player.grid[r][c] = held.tile;
+        player.held = null;
+        if (existing) {
+          if (held.fromType === 'grid') {
+            player.grid[held.fromR][held.fromC] = existing;
+          } else {
+            player.rack.push(existing);
+          }
+        }
+        this.clampKbdRackIdx(player);
+        if (playSfx) audio.place();
+        this.afterBoardChange(player, true);
+        return true;
+      }
+      if (player.grid[r][c]) {
+        const tile = player.grid[r][c];
+        player.grid[r][c] = null;
+        player.held = { tile, fromType: 'grid', fromR: r, fromC: c };
+        this.afterBoardChange(player, false);
+        if (playSfx) audio.pickup();
+        return true;
+      }
+      return false;
+    }
+
+    return false;
   }
 
   handleQTEKey(player, rawKey) {
@@ -602,22 +948,24 @@ export class GameEngine {
     this.addBurst(qteBar.x + 80, qteBar.y + 20, '#8cff3b', 18, 85);
     this.addPopup(`INFECTED +${tile.letter}!`, qteBar.x + 100, qteBar.y + 28, '#ff6b7d', 1.25);
 
-    if (player.id === this.controlledPlayerId) {
+    if (!player.isAI || player.id === this.controlledPlayerId) {
       audio.infected();
     }
   }
 
-  // Human mouse interactions (works on whichever seat is controlledPlayerId)
+  // Human mouse interactions (works only when controlledPlayerId is a 'mouse'-mode seat)
   onPointerMove(x, y) {
+    if (this.controlledPlayerId === null) return;
     const p = this.players[this.controlledPlayerId];
-    if (!p) return;
+    if (!p || p.controlMode !== 'mouse') return;
     p.cursor.x = Math.max(2, Math.min(GAME_W - 6, x));
     p.cursor.y = Math.max(2, Math.min(GAME_H - 6, y));
   }
 
   onPointerDown(x, y) {
+    if (this.controlledPlayerId === null) return false;
     const p = this.players[this.controlledPlayerId];
-    if (!p || this.winner) return false;
+    if (!p || p.controlMode !== 'mouse' || this.winner) return false;
     p.cursor.x = x;
     p.cursor.y = y;
     p.cursor.clickFlash = 0.12;
@@ -669,8 +1017,9 @@ export class GameEngine {
   }
 
   onPointerUp(x, y) {
+    if (this.controlledPlayerId === null) return;
     const p = this.players[this.controlledPlayerId];
-    if (!p || !p.held || this.winner) return;
+    if (!p || p.controlMode !== 'mouse' || !p.held || this.winner) return;
 
     // If user barely moved mouse (< 5px), keep tile picked up (supports click-to-pick + click-to-drop!)
     const dist = Math.hypot(x - p.held.downX, y - p.held.downY);
@@ -825,7 +1174,7 @@ export class GameEngine {
     const dx = tx - p.cursor.x;
     const dy = ty - p.cursor.y;
     const dist = Math.hypot(dx, dy);
-    const step = this.diff.aiCursorSpeed * speedMul * dt;
+    const step = this.diff.aiCursorSpeed * this.aiSpeed.mul * speedMul * dt;
     if (dist <= step || dist < 1.5) {
       p.cursor.x = tx;
       p.cursor.y = ty;
@@ -855,18 +1204,22 @@ export class GameEngine {
           const wrongKey = keys.find((k) => k !== targetItem.key);
           if (wrongKey) {
             this.handleQTEKey(p, wrongKey);
-            qte.aiNextKeyTimer = this.diff.aiQteReaction * 0.9;
+            qte.aiNextKeyTimer = this.diff.aiQteReaction * 0.9 * this.aiSpeed.qteDelayMul;
             return;
           }
         }
         this.handleQTEKey(p, targetItem.key);
-        qte.aiNextKeyTimer = this.diff.aiQteReaction * (0.75 + Math.random() * 0.5);
+        qte.aiNextKeyTimer = this.diff.aiQteReaction * (0.75 + Math.random() * 0.5) * this.aiSpeed.qteDelayMul;
       }
       return;
     }
 
-    // Priority 2: Execute current queued drag/place step
+    // Priority 2: Execute current queued drag/place/keyboard step
     if (p.ai.plan.length > 0) {
+      if (p.controlMode === 'keyboard') {
+        this.stepKeyboardAI(p, dt);
+        return;
+      }
       const action = p.ai.plan[0];
 
       if (action.type === 'attack') {
@@ -903,7 +1256,7 @@ export class GameEngine {
             this.launchInfection(p, target, tile, tx, ty);
             this.afterBoardChange(p, false);
             p.ai.plan.shift();
-            p.ai.timer = this.diff.aiThinkDelay;
+            p.ai.timer = this.diff.aiThinkDelay / this.aiSpeed.mul;
           }
         }
         return;
@@ -946,7 +1299,7 @@ export class GameEngine {
     // Priority 3: Think & queue next action
     p.ai.timer -= dt;
     if (p.ai.timer > 0) return;
-    p.ai.timer = this.diff.aiThinkDelay + Math.random() * 0.25;
+    p.ai.timer = (this.diff.aiThinkDelay + Math.random() * 0.25) / this.aiSpeed.mul;
 
     // Check if we have an earned attack ready & an open enemy
     if (p.pendingAttacks > 0 && p.rack.length > 0) {
@@ -972,8 +1325,138 @@ export class GameEngine {
         p.ai.stuckCycles++;
         if (p.ai.stuckCycles >= 5 && p.eval.placedCount > 0) {
           p.ai.stuckCycles = 0;
-          this.clearBoard(p);
-          this.shuffleRack(p);
+          if (p.controlMode === 'keyboard') {
+            p.ai.plan.push({ type: 'clearReset', cleared: false, shuffled: false });
+          } else {
+            this.clearBoard(p);
+            this.shuffleRack(p);
+          }
+        }
+      }
+    }
+  }
+
+  stepRackToward(p, targetIdx) {
+    const perRow = getRackPerRow(p);
+    const curRow = Math.floor(p.kbd.rackIdx / perRow);
+    const tgtRow = Math.floor(targetIdx / perRow);
+    if (curRow < tgtRow) this.kbdMove(p, 'down');
+    else if (curRow > tgtRow) this.kbdMove(p, 'up');
+    else if (p.kbd.rackIdx < targetIdx) this.kbdMove(p, 'right');
+    else if (p.kbd.rackIdx > targetIdx) this.kbdMove(p, 'left');
+  }
+
+  stepKeyboardAI(p, dt) {
+    p.ai.kbdStepTimer -= dt;
+    if (p.ai.kbdStepTimer > 0) return;
+    p.ai.kbdStepTimer = Math.max(0.045, 16 / (this.diff.aiCursorSpeed * this.aiSpeed.mul));
+
+    const action = p.ai.plan[0];
+    if (!action) return;
+
+    if (action.type === 'clearReset') {
+      if (p.held) {
+        this.returnHeldTile(p);
+        return;
+      }
+      if (p.kbd.zone === 'grid' || p.kbd.zone === 'target') {
+        this.kbdSwitch(p);
+      } else if (p.kbd.zone === 'rack') {
+        this.kbdMove(p, 'up');
+      } else if (p.kbd.zone === 'buttons') {
+        if (!action.cleared) {
+          if (p.kbd.buttonId !== 'clear') this.kbdMove(p, 'right');
+          else {
+            this.kbdSelect(p);
+            action.cleared = true;
+          }
+        } else if (!action.shuffled) {
+          if (p.kbd.buttonId !== 'shuffle') this.kbdMove(p, 'left');
+          else {
+            this.kbdSelect(p);
+            action.shuffled = true;
+          }
+        } else {
+          this.kbdMove(p, 'down');
+          p.ai.plan.shift();
+        }
+      }
+      return;
+    }
+
+    if (action.type === 'attack') {
+      const target = this.players[action.targetId];
+      if (!target || p.pendingAttacks <= 0 || p.rack.length === 0 || !this.canReceiveAttack(target).ok) {
+        if (p.held) this.returnHeldTile(p);
+        p.ai.plan.shift();
+        return;
+      }
+
+      if (!p.held) {
+        const idx = this.pickWorstRackTileIndex(p);
+        if (idx < 0) {
+          p.ai.plan.shift();
+          return;
+        }
+        if (p.kbd.zone === 'buttons') {
+          this.kbdMove(p, 'down');
+        } else if (p.kbd.zone !== 'rack') {
+          this.kbdSwitch(p);
+        } else if (p.kbd.rackIdx !== idx) {
+          this.stepRackToward(p, idx);
+        } else {
+          this.kbdSelect(p);
+        }
+      } else {
+        if (p.kbd.zone !== 'target') {
+          this.kbdSwitch(p);
+        } else if (p.kbd.targetPlayerId !== action.targetId) {
+          const cur = p.kbd.targetPlayerId;
+          const curR = this.playerCount === 2 ? 0 : Math.floor(cur / 2);
+          const curC = this.playerCount === 2 ? cur : cur % 2;
+          const tgtR = this.playerCount === 2 ? 0 : Math.floor(action.targetId / 2);
+          const tgtC = this.playerCount === 2 ? action.targetId : action.targetId % 2;
+          const prev = cur;
+          if (curR !== tgtR) this.kbdMove(p, curR < tgtR ? 'down' : 'up');
+          else if (curC !== tgtC) this.kbdMove(p, curC < tgtC ? 'right' : 'left');
+          if (p.kbd.targetPlayerId === prev) {
+            p.kbd.targetPlayerId = action.targetId;
+          }
+        } else {
+          this.kbdSelect(p);
+          p.ai.plan.shift();
+          p.ai.timer = this.diff.aiThinkDelay / this.aiSpeed.mul;
+        }
+      }
+      return;
+    }
+
+    if (action.type === 'placeTile') {
+      if (!p.held) {
+        const rackIdx = p.rack.findIndex((t) => t.uid === action.tileUid);
+        if (rackIdx < 0 || p.grid[action.r][action.c]) {
+          p.ai.plan = [];
+          return;
+        }
+        if (p.kbd.zone === 'buttons') {
+          this.kbdMove(p, 'down');
+        } else if (p.kbd.zone !== 'rack') {
+          this.kbdSwitch(p);
+        } else if (p.kbd.rackIdx !== rackIdx) {
+          this.stepRackToward(p, rackIdx);
+        } else {
+          this.kbdSelect(p);
+        }
+      } else {
+        if (p.kbd.zone !== 'grid') {
+          this.kbdSwitch(p);
+        } else if (p.kbd.gridR !== action.r) {
+          this.kbdMove(p, p.kbd.gridR < action.r ? 'down' : 'up');
+        } else if (p.kbd.gridC !== action.c) {
+          this.kbdMove(p, p.kbd.gridC < action.c ? 'right' : 'left');
+        } else {
+          this.kbdSelect(p);
+          p.ai.plan.shift();
         }
       }
     }
