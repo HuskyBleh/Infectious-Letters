@@ -1,7 +1,39 @@
 # AI Prompts
 These are all of the AI prompts used to generate and modify this game, using Antigravity.
 
-### 2026 Dec.16th 0.0.3:
+
+### 2026 Dec.4th v0.0.1: -- Logan
+Game Title: Infectious Letters
+
+This would be a multiplayer game inspired by the game "Bananagrams".
+There are up to four players on the screen.
+Each player has a set of letters that they must arrange into an anagram and create words.
+The first player to have a fully completed anagram with no letter remaining wins.
+Every time a player successfully spells a word, they need to discard one letter by dragging it to another player. This discarded letter will then drop down to that player and try to "infect" them, adding the letter to their pool.
+Players can avoid receiving letters by doing a sequence of quick time event (QTE) moves shown at the top of their section of the screen, with a time limit.
+Players get a short protection period after being infected to avoid being constantly targeted.
+Each player would get their own mouse cursor.
+
+This should be a 2D pixel art style game.
+
+There would be no keyboard controls, other than maybe menu selection.
+
+I want a fast HTML web prototype.
+
+
+### 2026 Dec.7th v0.0.2: -- Logan
+I want you to make some changes to this game. Do not run the game, give me instructions on how to run it, and I'll run it manually. I want to keep running the game through python3 as an HTML game. 1- When infected by another player, they should use keyboard keys to dodge the letter, instead of clicking with the mouse. Player one should use Q, A, Z player two should use W, S, X player three should use E, D, C, and player four should use R, F, V. The order of the keyboard actions should still be randomized, but there should be four actions rather than three (so one key would repeat).
+
+2- After being infected by a letter, regardless of whether or not I was infected, I should receive a 3, 4, or 5 second protection period, of which I cannot be infected again. This should be adjustable in the start menu.
+
+3- Players shouldn't be able to win when they are in the process of being infected by a letter. If they have completed the word puzzle, they should be required to complete the list of keyboard actions before they can win.
+
+4- Players should get more letters in total. I think right now each players gets about 10 letters? They should get 20 letters at the start instead.
+
+That's all the changes I want for now.
+
+
+### 2026 Dec.16th v0.0.3: -- Logan
 I need the game to be played using only keyboard inputs, no mouse cursor. You are only allowed to modify the scr folder (source code) and index.html (if you need to, but I don't think you will). You are not allowed to change the README.md file, or any other files. You may add additional files if you need to (although I don't think you will need to).
 
 In the main menu, introduce an option to change between mouse controls and keyboard controls. The mouse should still be available even when selecting keyboard controls, to press certain buttons like in-game sound and settings, or exiting the game. Since there are up to four players, in the start menu, people should be able to choose a different input option for each player (keyboard only / mouse and keyboard).
@@ -40,5 +72,5 @@ Only player 1 is meant to be played on a keyboard. Players 2-4 will be played us
 
 That is it for now.
 
-### 2026 Dec.16th 0.0.4:
+### 2026 Dec.16th v0.0.4: -- Logan
 Perfect, it works great. Now I want you to make the AI run at about half the speed. Right now the AI is too much better than a human. There should be a setting in the menu that changes the AI speed. There should be three levels. 1) Easy (~25% of current), 2) Normal (~50% of current), and 3) Hard (current speed).
