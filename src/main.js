@@ -30,6 +30,7 @@ ctx.imageSmoothingEnabled = false;
 
 let screen = 'menu'; // 'menu' | 'howto' | 'playing'
 let menuPlayers = 4;
+let menuBots = 0;
 let menuDiff = 'normal';
 let menuAiSpeed = 'normal';
 let menuShield = 4;
@@ -56,39 +57,61 @@ function pointInRect(x, y, r) {
 // Menu hitboxes
 const MENU_BTNS = {
   players: [
-    { val: 2, label: '2P', x: 184, y: 61, w: 80, h: 17 },
-    { val: 3, label: '3P', x: 280, y: 61, w: 80, h: 17 },
-    { val: 4, label: '4P', x: 376, y: 61, w: 80, h: 17 },
+    { val: 2, label: '2P', x: 184, y: 53, w: 80, h: 17 },
+    { val: 3, label: '3P', x: 280, y: 53, w: 80, h: 17 },
+    { val: 4, label: '4P', x: 376, y: 53, w: 80, h: 17 },
   ],
   diffs: [
-    { val: 'chill', label: 'CHILL', x: 184, y: 93, w: 80, h: 17 },
-    { val: 'normal', label: 'NORMAL', x: 280, y: 93, w: 80, h: 17 },
-    { val: 'chaotic', label: 'CHAOTIC', x: 376, y: 93, w: 80, h: 17 },
+    { val: 'chill', label: 'CHILL', x: 184, y: 115, w: 80, h: 17 },
+    { val: 'normal', label: 'NORMAL', x: 280, y: 115, w: 80, h: 17 },
+    { val: 'chaotic', label: 'CHAOTIC', x: 376, y: 115, w: 80, h: 17 },
   ],
   aiSpeeds: [
-    { val: 'easy', label: 'EASY 25%', x: 184, y: 125, w: 80, h: 17 },
-    { val: 'normal', label: 'NORMAL 50%', x: 280, y: 125, w: 80, h: 17 },
-    { val: 'hard', label: 'HARD 100%', x: 376, y: 125, w: 80, h: 17 },
+    { val: 'easy', label: 'EASY 25%', x: 184, y: 146, w: 80, h: 17 },
+    { val: 'normal', label: 'NORMAL 50%', x: 280, y: 146, w: 80, h: 17 },
+    { val: 'hard', label: 'HARD 100%', x: 376, y: 146, w: 80, h: 17 },
   ],
   shields: [
-    { val: 3, label: '3 SEC', x: 184, y: 157, w: 80, h: 17 },
-    { val: 4, label: '4 SEC', x: 280, y: 157, w: 80, h: 17 },
-    { val: 5, label: '5 SEC', x: 376, y: 157, w: 80, h: 17 },
+    { val: 3, label: '3 SEC', x: 184, y: 177, w: 80, h: 17 },
+    { val: 4, label: '4 SEC', x: 280, y: 177, w: 80, h: 17 },
+    { val: 5, label: '5 SEC', x: 376, y: 177, w: 80, h: 17 },
   ],
   controls: [
-    { id: 0, x: 88, y: 189, w: 110, h: 33 },
-    { id: 1, x: 206, y: 189, w: 110, h: 33 },
-    { id: 2, x: 324, y: 189, w: 110, h: 33 },
-    { id: 3, x: 442, y: 189, w: 110, h: 33 },
+    { id: 0, x: 88, y: 208, w: 110, h: 33 },
+    { id: 1, x: 206, y: 208, w: 110, h: 33 },
+    { id: 2, x: 324, y: 208, w: 110, h: 33 },
+    { id: 3, x: 442, y: 208, w: 110, h: 33 },
   ],
-  start: { x: 210, y: 232, w: 220, h: 26 },
-  howto: { x: 240, y: 266, w: 160, h: 19 },
+  start: { x: 210, y: 249, w: 220, h: 26 },
+  howto: { x: 240, y: 281, w: 160, h: 19 },
   howtoBack: { x: 240, y: 314, w: 160, h: 24 },
 };
+
+function getBotMenuButtons() {
+  const count = menuPlayers;
+  const w = 80;
+  const h = 17;
+  const gap = 16;
+  const totalW = count * w + (count - 1) * gap;
+  const startX = Math.round((GAME_W - totalW) / 2);
+  const btns = [];
+  for (let i = 0; i < count; i++) {
+    btns.push({
+      val: i,
+      label: String(i),
+      x: startX + i * (w + gap),
+      y: 84,
+      w,
+      h,
+    });
+  }
+  return btns;
+}
 
 function startGame() {
   engine = new GameEngine({
     playerCount: menuPlayers,
+    botCount: menuBots,
     difficulty: menuDiff,
     aiSpeed: menuAiSpeed,
     shieldTime: menuShield,
@@ -144,6 +167,16 @@ canvas.addEventListener('mousedown', (e) => {
     for (const b of MENU_BTNS.players) {
       if (pointInRect(pos.x, pos.y, b)) {
         menuPlayers = b.val;
+        if (menuBots > menuPlayers - 1) {
+          menuBots = menuPlayers - 1;
+        }
+        audio.click();
+        return;
+      }
+    }
+    for (const b of getBotMenuButtons()) {
+      if (pointInRect(pos.x, pos.y, b)) {
+        menuBots = b.val;
         audio.click();
         return;
       }
@@ -287,16 +320,16 @@ function drawMenu(nowSec) {
   }
 
   // Main panel
-  drawBevelBox(ctx, 74, 14, 492, 304, '#14192b', '#2c3557', '#090c15', '#05070d');
+  drawBevelBox(ctx, 74, 8, 492, 318, '#14192b', '#2c3557', '#090c15', '#05070d');
 
   // Title banner
-  drawVirusIcon(ctx, 96, 22);
-  drawVirusIcon(ctx, 535, 22);
-  drawText(ctx, 'INFECTIOUS LETTERS', GAME_W / 2, 21, '#8cff3b', 2, '#0b1a04', 'center');
-  drawText(ctx, 'MULTIPLAYER ANAGRAM BATTLE (20 TILES)', GAME_W / 2, 39, '#7ad8ff', 1, '#09101c', 'center');
+  drawVirusIcon(ctx, 96, 15);
+  drawVirusIcon(ctx, 535, 15);
+  drawText(ctx, 'INFECTIOUS LETTERS', GAME_W / 2, 14, '#8cff3b', 2, '#0b1a04', 'center');
+  drawText(ctx, 'MULTIPLAYER ANAGRAM BATTLE (20 TILES)', GAME_W / 2, 31, '#7ad8ff', 1, '#09101c', 'center');
 
   // Player count selector
-  drawText(ctx, 'PLAYERS ON SCREEN:', GAME_W / 2, 52, '#cfd8f0', 1, '#090c15', 'center');
+  drawText(ctx, 'PLAYERS ON SCREEN:', GAME_W / 2, 44, '#cfd8f0', 1, '#090c15', 'center');
   for (const b of MENU_BTNS.players) {
     const active = menuPlayers === b.val;
     const hover = pointInRect(pointer.x, pointer.y, b);
@@ -310,8 +343,23 @@ function drawMenu(nowSec) {
     drawText(ctx, b.label, b.x + b.w / 2, b.y + 5, active ? '#ffffff' : '#9fb0d6', 1, '#080b12', 'center');
   }
 
+  // Bot count selector
+  drawText(ctx, 'NUMBER OF BOTS:', GAME_W / 2, 75, '#cfd8f0', 1, '#090c15', 'center');
+  for (const b of getBotMenuButtons()) {
+    const active = menuBots === b.val;
+    const hover = pointInRect(pointer.x, pointer.y, b);
+    drawBevelBox(
+      ctx, b.x, b.y, b.w, b.h,
+      active ? '#6b2434' : hover ? '#242e4d' : '#1b2238',
+      active ? '#ff7a8a' : '#3a466e',
+      active ? '#3b121b' : '#0f1424',
+      active ? '#ff576d' : '#090c15'
+    );
+    drawText(ctx, b.label, b.x + b.w / 2, b.y + 5, active ? '#ffffff' : '#9fb0d6', 1, '#080b12', 'center');
+  }
+
   // Difficulty selector
-  drawText(ctx, 'PACE / QTE SPEED:', GAME_W / 2, 84, '#cfd8f0', 1, '#090c15', 'center');
+  drawText(ctx, 'PACE / QTE SPEED:', GAME_W / 2, 106, '#cfd8f0', 1, '#090c15', 'center');
   for (const b of MENU_BTNS.diffs) {
     const active = menuDiff === b.val;
     const hover = pointInRect(pointer.x, posY(pointer), b);
@@ -326,7 +374,7 @@ function drawMenu(nowSec) {
   }
 
   // AI speed selector
-  drawText(ctx, 'AI SPEED:', GAME_W / 2, 116, '#cfd8f0', 1, '#090c15', 'center');
+  drawText(ctx, 'AI SPEED:', GAME_W / 2, 137, '#cfd8f0', 1, '#090c15', 'center');
   for (const b of MENU_BTNS.aiSpeeds) {
     const active = menuAiSpeed === b.val;
     const hover = pointInRect(pointer.x, pointer.y, b);
@@ -341,7 +389,7 @@ function drawMenu(nowSec) {
   }
 
   // Protection shield duration selector
-  drawText(ctx, 'POST-ATTACK PROTECTION SHIELD:', GAME_W / 2, 148, '#cfd8f0', 1, '#090c15', 'center');
+  drawText(ctx, 'POST-ATTACK PROTECTION SHIELD:', GAME_W / 2, 168, '#cfd8f0', 1, '#090c15', 'center');
   for (const b of MENU_BTNS.shields) {
     const active = menuShield === b.val;
     const hover = pointInRect(pointer.x, pointer.y, b);
@@ -356,11 +404,12 @@ function drawMenu(nowSec) {
   }
 
   // Per-player control mode selector
-  drawText(ctx, 'PLAYER CONTROLS (CLICK TO TOGGLE):', GAME_W / 2, 180, '#cfd8f0', 1, '#090c15', 'center');
+  drawText(ctx, 'PLAYER CONTROLS (CLICK TO TOGGLE):', GAME_W / 2, 199, '#cfd8f0', 1, '#090c15', 'center');
   for (const b of MENU_BTNS.controls) {
     const theme = PLAYER_THEMES[b.id];
     const mode = menuControlModes[b.id];
     const activeSeat = b.id < menuPlayers;
+    const isBot = activeSeat && b.id >= menuPlayers - menuBots;
     const hover = pointInRect(pointer.x, pointer.y, b);
     const isKbd = mode === 'keyboard';
     drawBevelBox(
@@ -370,7 +419,7 @@ function drawMenu(nowSec) {
       '#0b0e17',
       !activeSeat ? '#090c15' : theme.color
     );
-    const roleTxt = !activeSeat ? `${theme.name} OFF` : (b.id === 0 ? `${theme.name} YOU` : `${theme.name} BOT`);
+    const roleTxt = !activeSeat ? `${theme.name} OFF` : (isBot ? `${theme.name} BOT` : `${theme.name} YOU`);
     const modeTxt = isKbd ? 'KBD ONLY' : 'MOUSE+KBD';
     drawText(ctx, roleTxt, b.x + b.w / 2, b.y + 6, activeSeat ? theme.color : '#525f80', 1, '#080b12', 'center');
     drawText(
@@ -409,7 +458,7 @@ function drawMenu(nowSec) {
   );
   drawText(ctx, 'HOW TO PLAY', GAME_W / 2, MENU_BTNS.howto.y + 6, '#b9caf2', 1, '#080b14', 'center');
 
-  drawText(ctx, 'P1 KBD: WASD MOVE  SPACE SELECT  V POOL/GRID  1/2/3 QTE', GAME_W / 2, 297, '#8da0cc', 1, '#080b14', 'center');
+  drawText(ctx, 'P1 KBD: WASD MOVE  SPACE SELECT  V POOL/GRID  1/2/3 QTE', GAME_W / 2, 309, '#8da0cc', 1, '#080b14', 'center');
   drawText(ctx, 'MOUSE WORKS ON MENUS & TOP BAR IN ALL CONTROL MODES', GAME_W / 2, 340, '#6e7da6', 1, null, 'center');
 }
 

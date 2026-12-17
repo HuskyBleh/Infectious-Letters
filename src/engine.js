@@ -365,16 +365,23 @@ export class GameEngine {
     const controlModes = Array.isArray(options.controlModes)
       ? options.controlModes
       : ['keyboard', 'keyboard', 'keyboard', 'keyboard'];
+    const botCount = Math.max(
+      0,
+      Math.min(this.playerCount - 1, Number.isFinite(options.botCount) ? options.botCount : 0)
+    );
+    const botStartIndex = this.playerCount - botCount;
 
     const playerDiff = { ...this.diff, aiSpeedMul: this.aiSpeed.mul };
     this.players = [];
     for (let i = 0; i < this.playerCount; i++) {
       const mode = controlModes[i] === 'mouse' ? 'mouse' : 'keyboard';
-      this.players.push(createPlayer(i, this.playerCount, i !== 0, playerDiff, mode));
+      const isAI = i >= botStartIndex;
+      this.players.push(createPlayer(i, this.playerCount, isAI, playerDiff, mode));
     }
 
     // Which human seat the physical mouse controls (only if that seat uses 'mouse' mode)
-    this.controlledPlayerId = this.players[0]?.controlMode === 'mouse' ? 0 : null;
+    const firstMouseHuman = this.players.find((p) => !p.isAI && p.controlMode === 'mouse');
+    this.controlledPlayerId = firstMouseHuman ? firstMouseHuman.id : null;
     this.elapsed = 0;
     this.winner = null;
 

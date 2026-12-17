@@ -74,3 +74,8 @@ That is it for now.
 
 ### 2026 Dec.16th v0.0.4: -- Logan
 Perfect, it works great. Now I want you to make the AI run at about half the speed. Right now the AI is too much better than a human. There should be a setting in the menu that changes the AI speed. There should be three levels. 1) Easy (~25% of current), 2) Normal (~50% of current), and 3) Hard (current speed).
+
+### 2026 Dec.17th v0.0.5: -- Kevin
+Add the option to select the number of bots in the game, from 0 to (number of players)-1. This should be presented below the "Players On Screen" selection with a button for each option, showing only the options which are available based on the value chosen for the number of players on screen (E.g. showing buttons for 0, 1, and 2 if 3P is selected). The selection for the number of bots should not change when selecting another option for "Players On Screen", unless the number of bots is higher, in which case it should be set to (number of players)-1. The default option should be 0 bots.
+
+The bots should be assigned the highest player numbers, with each of the players not controlled by bots being controlled with their assigned keyboard inputs.
